@@ -21,6 +21,7 @@ import toastError from "../../toastError";
 import { BulkyItem, User } from "../api/typex2";
 import { bulkyItemRemove } from "../api/bulky";
 import { StoreContext } from "../stores/Store";
+import CreateUpdateOldBulky from "../components/CreateUpdateOldBulky";
 import EditHeaders from "../components/EditHeaders";
 import HeaderTitle from "../components/HeaderTitle";
 
@@ -35,10 +36,9 @@ export default function BulkyList() {
     getChainHeader,
     isChainAdmin,
     isThemeDefault,
-    refresh,
     shouldBlur,
   } = useContext(StoreContext);
-  const modal = useRef<HTMLIonModalElement>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [presentAlert] = useIonAlert();
   const [present] = useIonToast();
   const [updateBulky, setUpdateBulky] = useState<BulkyItem | null>(null);
@@ -86,12 +86,12 @@ export default function BulkyList() {
   function handleClickCreate() {
     setUpdateBulky(null);
 
-    modal.current?.present();
+    setEditorOpen(true);
   }
   function handleClickEdit(b: BulkyItem) {
     setUpdateBulky(b);
 
-    modal.current?.present();
+    setEditorOpen(true);
   }
   function handleClickReserve(user: User, bulkyItemName: string) {
     const handler = (type: "sms" | "whatsapp" | "telegram" | "signal") => {
@@ -352,12 +352,11 @@ export default function BulkyList() {
           />
         </div>
       </IonContent>
-      {/*}
-      <CreateUpdateBulky
-        modal={modal}
-        didDismiss={() => refresh("bulky-items")}
+      <CreateUpdateOldBulky
+        isOpen={editorOpen}
+        didDismiss={() => setEditorOpen(false)}
         bulky={updateBulky}
-        />*/}
+      />
     </IonPage>
   );
 }

@@ -15,11 +15,9 @@ import { Fragment, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import toastError from "../../../toastError";
 import { BulkyItem, User } from "../../api/types";
-import { bulkyItemPut, bulkyItemRemove } from "../../api/bulky";
+import { bulkyItemRemove } from "../../api/bulky";
 import { StoreContext } from "../../stores/Store";
 import CreateUpdateOldBulky from "../CreateUpdateOldBulky";
-import { uploadImageFile } from "../../api/imgbb";
-import { EVENT_IMAGE_EXPIRATION } from "../../api/event";
 import { addOutline, cubeOutline } from "ionicons/icons";
 
 export default function BulkyList(props: {}) {
@@ -35,7 +33,7 @@ export default function BulkyList(props: {}) {
     refresh,
     shouldBlur,
   } = useContext(StoreContext);
-  const modal = useRef<HTMLIonModalElement>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [presentAlert] = useIonAlert();
   const [present] = useIonToast();
   const [updateBulky, setUpdateBulky] = useState<BulkyItem | null>(null);
@@ -66,32 +64,6 @@ export default function BulkyList(props: {}) {
     });
   }
 
-  async function onSubmitBulky(
-    title: string,
-    message: string,
-    file: File | null | undefined,
-  ) {
-    if (!authUser) throw "Not logged in";
-    if (!chain) throw "Must select a loop before sending";
-
-    let image_url = "";
-    if (file)
-      image_url = await uploadImageFile(file, 800, EVENT_IMAGE_EXPIRATION).then(
-        (r) => r.data.image,
-      );
-
-    const bulkyItemPutBody: Parameters<typeof bulkyItemPut>[0] =
-      updateBulky || {
-        chain_uid: chain.uid,
-        user_uid: authUser.uid,
-      };
-    bulkyItemPutBody.title = title;
-    bulkyItemPutBody.message = message;
-    if (image_url) bulkyItemPutBody.image_url = image_url;
-    await bulkyItemPut(bulkyItemPutBody);
-    await refresh("bulky-items");
-  }
-
   function handleClickReadMore(bulkyItem: BulkyItem) {
     setModalDesc(bulkyItem);
     refModalDesc.current?.present();
@@ -100,17 +72,13 @@ export default function BulkyList(props: {}) {
   function onClickCreate() {
     setUpdateBulky(null);
 
-    setTimeout(() => {
-      modal.current?.present();
-    });
+    setEditorOpen(true);
   }
 
   function handleClickEdit(b: BulkyItem) {
     setUpdateBulky(b);
 
-    setTimeout(() => {
-      modal.current?.present();
-    });
+    setEditorOpen(true);
   }
   function handleClickReserve(user: User, bulkyItemName: string) {
     const handler = (type: "sms" | "whatsapp" | "telegram" | "signal") => {
@@ -366,10 +334,9 @@ export default function BulkyList(props: {}) {
         </IonItem>
       </div>
       <CreateUpdateOldBulky
-        modal={modal}
-        didDismiss={() => refresh("bulky-items")}
+        isOpen={editorOpen}
+        didDismiss={() => setEditorOpen(false)}
         bulky={updateBulky}
-        onSubmitBulky={onSubmitBulky}
       />
     </>
   );
