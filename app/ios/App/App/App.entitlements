@@ -6,7 +6,7 @@
 	<string>development</string>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.org.clothingloop.app.onesignal</string>
+		<string>group.org.clothingloop.app.onesignal.ssfm</string>
 	</array>
 </dict>
 </plist>
