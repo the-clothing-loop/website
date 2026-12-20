@@ -5,12 +5,14 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/samber/lo"
 	"github.com/shopspring/decimal"
 	"github.com/the-clothing-loop/website/server/internal/app/auth"
 	"github.com/the-clothing-loop/website/server/internal/models"
+	"github.com/the-clothing-loop/website/server/internal/pause"
 	"github.com/the-clothing-loop/website/server/pkg/ring_ext"
 	"github.com/the-clothing-loop/website/server/pkg/tsp"
 	"github.com/the-clothing-loop/website/server/sharedtypes"
@@ -153,7 +155,8 @@ func GetRouteCoordinates(c *gin.Context) {
 
 type TspCityWithIsPaused struct {
 	tsp.City[string]
-	IsPaused bool
+	IsPaused    bool
+	PausedUntil *time.Time
 }
 type ArrTspCityWithIsPaused struct {
 	Arr []TspCityWithIsPaused
@@ -187,7 +190,7 @@ func retrieveChainUsersAsTspCities(db *gorm.DB, chainID uint) *ArrTspCityWithIsP
 		users.uid AS %skey%s,
 		users.latitude AS latitude,
 		users.longitude AS longitude,
-		COALESCE(users.paused_until IS NOT NULL, user_chains.is_paused) AS is_paused
+		user_chains.is_paused, users.paused_until
 	FROM user_chains
 	LEFT JOIN users ON user_chains.user_id = users.id
 	WHERE user_chains.chain_id = ? 
@@ -198,10 +201,12 @@ func retrieveChainUsersAsTspCities(db *gorm.DB, chainID uint) *ArrTspCityWithIsP
 		slog.Error("Unable to retrieve associations between a loop and its users", "err", err)
 		return nil
 	}
+	now := time.Now().UTC()
 	for i := range allUserChains.Arr {
+		city := &allUserChains.Arr[i]
+		city.IsPaused = pause.Active(city.IsPaused, city.PausedUntil, now)
 		allUserChains.Arr[i].RouteOrder = i + 1
 	}
-	slog.Info("Retrieved chain users as tsp cities", "arr", allUserChains.Arr)
 
 	return &allUserChains
 }
