@@ -75,7 +75,7 @@ func LoginValidate(c *gin.Context) {
 		return
 	}
 
-	err = user.AddUserChainsToObject(db)
+	err = user.LoadMembershipsForResponse(db, user, "")
 	if err != nil {
 		ginext.AbortWithErrorInBody(c, http.StatusInternalServerError, err, models.ErrAddUserChainsToObject.Error())
 		return
@@ -329,7 +329,10 @@ func RefreshToken(c *gin.Context) {
 		return
 	}
 
-	authUser.AddUserChainsToObject(db)
+	if err := authUser.LoadMembershipsForResponse(db, authUser, ""); err != nil {
+		ginext.AbortWithErrorInBody(c, http.StatusInternalServerError, err, models.ErrAddUserChainsToObject.Error())
+		return
+	}
 
 	auth.CookieSet(c, authUser.UID, token)
 	c.JSON(http.StatusOK, gin.H{

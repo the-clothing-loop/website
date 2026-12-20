@@ -3,6 +3,7 @@ package controllers
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"github.com/the-clothing-loop/website/server/internal/app"
 	"github.com/the-clothing-loop/website/server/internal/app/auth"
 	"github.com/the-clothing-loop/website/server/internal/models"
+	"github.com/the-clothing-loop/website/server/internal/pause"
 	"github.com/the-clothing-loop/website/server/internal/services"
 	"github.com/the-clothing-loop/website/server/internal/views"
 	ginext "github.com/the-clothing-loop/website/server/pkg/gin_ext"
@@ -70,9 +72,14 @@ func UserGet(c *gin.Context) {
 		return
 	}
 
-	err = user.AddUserChainsToObject(db)
+	err = user.LoadMembershipsForResponse(db, authUser, query.ChainUID)
 	if err != nil {
 		ginext.AbortWithErrorInBody(c, http.StatusInternalServerError, err, models.ErrAddUserChainsToObject.Error())
+		return
+	}
+
+	if member, _ := user.IsPartOfChain(query.ChainUID); !isMe && !authUser.IsRootAdmin && !member {
+		c.String(http.StatusForbidden, "User is not a member of this Loop")
 		return
 	}
 
@@ -111,38 +118,38 @@ func UserGetAllOfChain(c *gin.Context) {
 	isAuthState3AdminChainUser := isAuthUserChainAdmin || authUser.IsRootAdmin
 
 	// retrieve user from query
-	tx := db.Begin()
-	allUserChains, err := models.UserChainGetIndirectByChain(tx, chain.ID)
+	var allUserChains []sharedtypes.UserChain
+	var users []models.User
+	err := db.Transaction(func(tx *gorm.DB) error {
+		var err error
+		allUserChains, err = models.UserChainGetIndirectByChain(tx, chain.ID)
+		if err != nil {
+			return err
+		}
+		users, err = models.UserGetAllUsersByChain(tx, chain.ID)
+		return err
+	})
 	if err != nil {
-		ginext.AbortWithErrorInBody(c, http.StatusInternalServerError, err, "Unable to retrieve associations between a loop and its users")
+		ginext.AbortWithErrorInBody(c, http.StatusInternalServerError, err, "Unable to retrieve Loop members")
 		return
 	}
-	users, errUsersByChain := models.UserGetAllUsersByChain(tx, chain.ID)
-	if errUsersByChain != nil {
-		ginext.AbortWithErrorInBody(c, http.StatusInternalServerError, err, "Unable to retrieve associated users of a loop")
-		return
-	}
-	tx.Commit()
 
+	now := time.Now().UTC()
 	for i, user := range users {
 		thisUserChains := []sharedtypes.UserChain{}
 		for ii := range allUserChains {
 			userChain := (allUserChains)[ii]
 			if userChain.UserID == user.ID {
-				// Pause start dates are only visible to hosts of this loop.
-				if !isAuthState3AdminChainUser || userChain.ChainID != chain.ID {
-					userChain.PausedAt = nil
-				}
-				// goscope.Log.Infof("userchain is added (userChain.ID: %d -> user.ID: %d)\n", userChain.ID, user.ID)
 				thisUserChains = append(thisUserChains, userChain)
 			}
 		}
 		users[i].Chains = thisUserChains
+		users[i].SetPauseDetails(authUser, chain.UID, now)
 	}
 
 	// omit user data from participants
 	if !isAuthState3AdminChainUser {
-		users, err = models.UserOmitData(db, chain, users, authUser.ID)
+		users, err = models.UserOmitDataAt(db, chain, users, authUser.ID, now)
 		if err != nil {
 			ginext.AbortWithErrorInBody(c, http.StatusInternalServerError, err, "Internal error hiding user information")
 			return
@@ -197,8 +204,15 @@ func UserUpdate(c *gin.Context) {
 		}
 	}
 
-	userChanges := map[string]interface{}{}
-	{
+	var chainID uint
+	if chain != nil {
+		chainID = chain.ID
+	}
+	err := db.Transaction(func(tx *gorm.DB) error {
+		if err := pause.Apply(tx, user.ID, chainID, user.ID == authUser.ID, authUser.IsRootAdmin, body, time.Now().UTC()); err != nil {
+			return err
+		}
+		userChanges := map[string]interface{}{}
 		if body.Name != nil {
 			userChanges["name"] = *body.Name
 		}
@@ -212,27 +226,6 @@ func UserUpdate(c *gin.Context) {
 			userChanges["latitude"] = *body.Latitude
 			userChanges["longitude"] = *body.Longitude
 		}
-		if body.PausedUntil != nil {
-			if body.PausedUntil.After(time.Now()) {
-				userChanges["paused_until"] = body.PausedUntil
-			} else {
-				userChanges["paused_until"] = null.Time{}
-				if authUser.ID == user.ID {
-					db.Exec(`UPDATE user_chains SET is_paused = FALSE, paused_at = NULL WHERE user_id = ?`, user.ID)
-				}
-			}
-		}
-		if body.ChainPaused != nil && chain != nil {
-			if *body.ChainPaused {
-				db.Exec(`
-UPDATE user_chains
-SET is_paused = TRUE,
-	paused_at = IF(is_paused = FALSE OR paused_at IS NULL, NOW(), paused_at)
-WHERE user_id = ? AND chain_id = ?`, user.ID, chain.ID)
-			} else {
-				db.Exec(`UPDATE user_chains SET is_paused = FALSE, paused_at = NULL WHERE user_id = ? AND chain_id = ?`, user.ID, chain.ID)
-			}
-		}
 		if body.Sizes != nil {
 			j, _ := json.Marshal(body.Sizes)
 			userChanges["sizes"] = string(j)
@@ -245,9 +238,11 @@ WHERE user_id = ? AND chain_id = ?`, user.ID, chain.ID)
 			userChanges["accepted_dpa"] = *body.AcceptedLegal
 			if !*body.AcceptedLegal {
 				// set as participant for all connected chains
-				db.Exec(`UPDATE user_chains SET is_chain_admin = FALSE WHERE user_id = ?`, user.ID)
+				if err := tx.Exec(`UPDATE user_chains SET is_chain_admin = FALSE WHERE user_id = ?`, user.ID).Error; err != nil {
+					return err
+				}
 				// find chains that don't have 1+ host and if connected to this user set to draft
-				db.Exec(`
+				if err := tx.Exec(`
 UPDATE chains AS c
 JOIN user_chains AS uc ON uc.chain_id = c.id
 SET c.open_to_new_members = FALSE, c.published = FALSE
@@ -259,16 +254,28 @@ WHERE uc.user_id = ? AND c.id IN (
 	GROUP BY c2.id
 	HAVING COUNT(uc2.id) = 0
 )
-				`, user.ID)
+				`, user.ID).Error; err != nil {
+					return err
+				}
 			}
 		}
 		if len(userChanges) > 0 {
-			if err := db.Model(user).Updates(userChanges).Error; err != nil {
-				slog.Error("Unable to update user", "err", err)
-				ginext.AbortWithErrorInBody(c, http.StatusInternalServerError, err, "Unable to update user")
-				return
-			}
+			return tx.Model(user).Updates(userChanges).Error
 		}
+		return nil
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, pause.ErrInvalid):
+			c.String(http.StatusBadRequest, err.Error())
+		case errors.Is(err, pause.ErrForbidden):
+			c.String(http.StatusForbidden, err.Error())
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			c.String(http.StatusNotFound, "User or membership not found")
+		default:
+			ginext.AbortWithErrorInBody(c, http.StatusInternalServerError, err, "Unable to update user")
+		}
+		return
 	}
 
 	if body.Newsletter != nil {
