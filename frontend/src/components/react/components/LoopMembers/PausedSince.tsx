@@ -15,47 +15,48 @@ export default function PausedSince({
   const { t, i18n } = useTranslation();
   const pause = getPauseDetails(userChain, pausedUntil);
   if (!pause) return null;
-  if (!pause.date)
-    return (
-      <span
-        className={
-          plain
-            ? undefined
-            : "block whitespace-nowrap text-xs font-normal text-grey mt-1"
-        }
-      >
-        {t(pause.kind === "general" ? "pausedInAllLoops" : "pausedMembers")}
-      </span>
-    );
-  const date = dayjs(pause.date);
-  const shortDate = date.toDate().toLocaleDateString(i18n.language, {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-  if (plain)
-    return (
-      <span
-        className={
-          plain
-            ? undefined
-            : "block whitespace-nowrap text-xs font-normal text-grey mt-1"
-        }
-      >
-        <time dateTime={pause.date}>{shortDate}</time>
-      </span>
-    );
-  const duration = t("nDays", {
-    count: Math.max(0, dayjs().diff(date, "days")),
-  });
+  const formatDate = (date: string) =>
+    dayjs(date).toDate().toLocaleDateString(i18n.language, {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  const duration = pause.since
+    ? t("nDays", {
+        count: Math.max(0, dayjs().diff(dayjs(pause.since), "days")),
+      })
+    : undefined;
+  const className = plain
+    ? undefined
+    : "block text-xs font-normal text-grey mt-1";
   return (
-    <button
-      type="button"
-      className="block tooltip focus:tooltip-open whitespace-nowrap text-xs font-normal text-grey mt-1"
-      data-tip={duration}
-      aria-label={`${t("pausedSince")}: ${shortDate}, ${duration}`}
-    >
-      {t("pausedSince")} <time dateTime={pause.date}>{shortDate}</time>
-    </button>
+    <span className={className}>
+      {pause.since ? (
+        <button
+          type="button"
+          className="tooltip focus:tooltip-open"
+          data-tip={duration}
+          aria-label={`${t("pausedSince")} ${formatDate(pause.since)}, ${duration}`}
+        >
+          {t("pausedSince")}{" "}
+          <time dateTime={pause.since}>{formatDate(pause.since)}</time>
+        </button>
+      ) : null}
+      {pause.since && (pause.until || pause.indefinite) ? " · " : null}
+      {pause.until ? (
+        <>
+          {t(pause.since ? "pauseUntil" : "pausedUntil", {
+            defaultValue: pause.since ? "Until" : "Paused until",
+          })}{" "}
+          <time dateTime={pause.until}>{formatDate(pause.until)}</time>
+        </>
+      ) : pause.indefinite ? (
+        t(pause.since ? "pauseIndefinite" : "pausedIndefinitely", {
+          defaultValue: pause.since ? "Indefinite" : "Paused indefinitely",
+        })
+      ) : !pause.since ? (
+        t("pausedMembers")
+      ) : null}
+    </span>
   );
 }

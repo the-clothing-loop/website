@@ -17,20 +17,21 @@ import {
   isPlatform,
   useIonToast,
 } from "@ionic/react";
-import type { IonModalCustomEvent } from "@ionic/core";
 import {
   checkmarkOutline,
   cloudUploadOutline,
   hourglassOutline,
   imageOutline,
 } from "ionicons/icons";
-import { ChangeEvent, RefObject, useEffect, useRef, useState } from "react";
+import { ChangeEvent, useContext, useRef, useState } from "react";
 import { BulkyItem } from "../api/typex2";
-import { OverlayEventDetail } from "@ionic/react/dist/types/components/react-component-lib/interfaces";
 import toastError from "../../toastError";
 import { useTranslation } from "react-i18next";
 import { Camera, CameraResultType } from "@capacitor/camera";
-import { OnSendMessageWithImage } from "../pages/Chat";
+import { bulkyItemPut } from "../api/bulky";
+import { EVENT_IMAGE_EXPIRATION } from "../api/event";
+import { uploadImageFile } from "../api/imgbb";
+import { StoreContext } from "../stores/Store";
 
 enum State {
   idle,
@@ -39,26 +40,18 @@ enum State {
   loading,
 }
 
-export type OnSubmitOldBulky = (
-  title: string,
-  message: string,
-  file?: File | undefined | null,
-) => Promise<void>;
-
 export default function CreateUpdateOldBulky({
   bulky,
+  isOpen,
   didDismiss,
-  modal,
-  onSubmitBulky,
 }: {
   bulky: BulkyItem | null;
-  modal: RefObject<HTMLIonModalElement>;
-  didDismiss?: (
-    e: IonModalCustomEvent<OverlayEventDetail<BulkyItem | null>>,
-  ) => void;
-  onSubmitBulky: OnSubmitOldBulky;
+  isOpen: boolean;
+  didDismiss: () => void;
 }) {
   const { t } = useTranslation();
+  const { authUser, chain, refresh } = useContext(StoreContext);
+  const modal = useRef<HTMLIonModalElement>(null);
   const [bulkyTitle, setBulkyTitle] = useState("");
   const [bulkyMessage, setBulkyMessage] = useState("");
   const [imageData, setImageData] = useState<string>();
@@ -99,7 +92,21 @@ export default function CreateUpdateOldBulky({
     }
 
     try {
-      await onSubmitBulky(bulkyTitle, bulkyMessage, image);
+      if (!authUser) throw new Error("Not logged in");
+      if (!chain) throw new Error("Must select a loop before sending");
+
+      const uploadedImage = image
+        ? (await uploadImageFile(image, 800, EVENT_IMAGE_EXPIRATION)).data.image
+        : undefined;
+      await bulkyItemPut({
+        ...(bulky ? { id: bulky.id } : {}),
+        chain_uid: chain.uid,
+        user_uid: bulky?.user_uid ?? authUser.uid,
+        title: bulkyTitle,
+        message: bulkyMessage,
+        ...(uploadedImage ? { image_url: uploadedImage } : {}),
+      });
+      await refresh("bulky-items");
 
       refScrollRoot.current?.scrollTo({
         top: 0,
@@ -168,7 +175,7 @@ export default function CreateUpdateOldBulky({
 
   async function handleNativeUpload() {
     const photo = await Camera.getPhoto({
-      resultType: CameraResultType.Base64,
+      resultType: CameraResultType.DataUrl,
     });
 
     // https://stackoverflow.com/a/38935990/19100899
@@ -195,6 +202,7 @@ export default function CreateUpdateOldBulky({
   return (
     <IonModal
       ref={modal}
+      isOpen={isOpen}
       onIonModalWillPresent={modalInit}
       onIonModalDidDismiss={didDismiss}
     >

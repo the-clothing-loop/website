@@ -27,6 +27,11 @@ const users = ["paused", "routed"].map((uid) => ({
       chain_uid: "loop",
       is_paused: uid === "paused",
       paused_at: "2026-09-12T12:00:00Z",
+      pause: {
+        active: uid === "paused",
+        since: uid === "paused" ? "2026-09-12T12:00:00Z" : null,
+        indefinite: uid === "paused",
+      },
     },
   ],
 })) as unknown as User[];

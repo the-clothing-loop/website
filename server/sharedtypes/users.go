@@ -11,6 +11,7 @@ type User struct {
 	Email                 *string         `json:"email" gorm:"unique"`
 	IsEmailVerified       bool            `json:"is_email_verified"`
 	IsRootAdmin           bool            `json:"is_root_admin"`
+	PausedAt              *time.Time      `json:"-"`
 	PausedUntil           *time.Time      `json:"paused_until"`
 	Name                  string          `json:"name"`
 	PhoneNumber           string          `json:"phone_number"`

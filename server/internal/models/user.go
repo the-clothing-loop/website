@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/samber/lo"
+	"github.com/the-clothing-loop/website/server/internal/pause"
 	"github.com/the-clothing-loop/website/server/pkg/ring_ext"
 	"github.com/the-clothing-loop/website/server/sharedtypes"
 	"gopkg.in/guregu/null.v3/zero"
@@ -22,6 +23,36 @@ var ErrAddUserChainsToObject = errors.New("Unable to add associated loops to use
 type User sharedtypes.User
 
 func (u *User) AddUserChainsToObject(db *gorm.DB) error {
+	return u.loadMemberships(db, false)
+}
+
+// LoadMembershipsForResponse loads private timestamps only for responses that
+// apply the same per-membership policy as the Loop member list.
+func (u *User) LoadMembershipsForResponse(db *gorm.DB, viewer *User, chainUID string) error {
+	if err := u.loadMemberships(db, true); err != nil {
+		return err
+	}
+	u.SetPauseDetails(viewer, chainUID, time.Now().UTC())
+	return nil
+}
+
+// SetPauseDetails restricts starts and computed details to the member, root
+// or the requested Loop's host. Existing apps still use the raw paused_until
+// field to exclude generally paused members from their bag and address lists.
+func (u *User) SetPauseDetails(viewer *User, chainUID string, now time.Time) {
+	_, host := viewer.IsPartOfChain(chainUID)
+	for i := range u.Chains {
+		m := &u.Chains[i]
+		if viewer.ID == u.ID || viewer.IsRootAdmin || (host && chainUID != "" && chainUID == m.ChainUID) {
+			m.Pause = pause.Status(*m, u.PausedAt, u.PausedUntil, now)
+		} else {
+			m.PausedAt = nil
+			m.Pause = nil
+		}
+	}
+}
+
+func (u *User) loadMemberships(db *gorm.DB, includePause bool) error {
 	userChains := []sharedtypes.UserChain{}
 	err := db.Raw(`
 SELECT
@@ -32,13 +63,15 @@ SELECT
 	users.uid                  AS user_uid,
 	user_chains.is_chain_admin AS is_chain_admin,
 	user_chains.created_at     AS created_at,
-	user_chains.is_paused   AS is_paused,
+	user_chains.is_paused      AS is_paused,
+	IF(?, user_chains.paused_at, NULL) AS paused_at,
+	user_chains.pause_start_confirmed,
 	user_chains.is_approved    AS is_approved
 FROM user_chains
 LEFT JOIN chains ON user_chains.chain_id = chains.id
 LEFT JOIN users ON user_chains.user_id = users.id
 WHERE users.id = ?
-	`, u.ID).Scan(&userChains).Error
+	`, includePause, u.ID).Scan(&userChains).Error
 	if err != nil {
 		return err
 	}
@@ -291,6 +324,10 @@ func UserCheckEmail(db *gorm.DB, userEmail string) (userID uint, found bool, err
 }
 
 func UserOmitData(db *gorm.DB, chain *Chain, users []User, authUserID uint) ([]User, error) {
+	return UserOmitDataAt(db, chain, users, authUserID, time.Now().UTC())
+}
+
+func UserOmitDataAt(db *gorm.DB, chain *Chain, users []User, authUserID uint, now time.Time) ([]User, error) {
 	routePrivacy := chain.RoutePrivacy
 
 	// Show all users information
@@ -338,17 +375,8 @@ func UserOmitData(db *gorm.DB, chain *Chain, users []User, authUserID uint) ([]U
 			userIDsChainAdmin = append(userIDsChainAdmin, u.ID)
 		}
 
-		isCurrentlyPaused := false
-		if u.PausedUntil != nil {
-			isCurrentlyPaused = u.PausedUntil.After(time.Now())
-		}
-		if !isCurrentlyPaused {
-			uc, ok := lo.Find(u.Chains, func(uc sharedtypes.UserChain) bool { return uc.UserID == u.ID && uc.ChainID == chain.ID })
-			if ok && uc.IsPaused {
-				isCurrentlyPaused = true
-			}
-		}
-		if isCurrentlyPaused {
+		uc, _ := lo.Find(u.Chains, func(uc sharedtypes.UserChain) bool { return uc.UserID == u.ID && uc.ChainID == chain.ID })
+		if pause.Active(uc.IsPaused, u.PausedUntil, now) {
 			userIDsPaused = append(userIDsPaused, u.ID)
 		}
 	})

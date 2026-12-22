@@ -316,6 +316,14 @@ export interface NullEventPriceType {
 
 export type ParseEventPriceType = unknown
 
+export interface PauseStatus {
+	active: boolean
+	scope?: (string | null | undefined)
+	since?: (string | null | undefined)
+	until?: (string | null | undefined)
+	indefinite: boolean
+}
+
 export interface PaymentsInitiateRequest {
 	price_cents: number
 	email: string
@@ -376,7 +384,8 @@ export interface UserChain {
 	created_at: string
 	is_approved: boolean
 	is_paused: boolean
-	paused_at?: (string | null)
+	paused_at?: (string | null | undefined)
+	pause?: (PauseStatus | null | undefined)
 }
 
 export interface UserCreateRequest {
