@@ -4,8 +4,8 @@ import { getPauseDetails } from "./pause-details";
 export function getPausedDate(user: User, chainUID: UID): string {
   const chain = user.chains.find((chain) => chain.chain_uid === chainUID);
   const pause = getPauseDetails(chain, user.paused_until);
-  if (pause?.kind !== "since" || !pause.date) return "";
-  const date = new Date(pause.date);
+  if (!pause?.since) return "";
+  const date = new Date(pause.since);
   return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
 }
 

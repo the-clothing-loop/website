@@ -12,7 +12,13 @@ const member = (
     email: `${name}@example.com`,
     chains: [
       { chain_uid: "other", is_paused: true, paused_at: "2026-11-09" },
-      { chain_uid: "loop", is_paused: true, paused_at, created_at },
+      {
+        chain_uid: "loop",
+        is_paused: true,
+        paused_at,
+        created_at,
+        pause: { active: true, since: paused_at, indefinite: true },
+      },
     ],
   }) as User;
 
@@ -42,7 +48,7 @@ describe("paused members", () => {
     const user = member("A", "2026-09-12T15:30:00Z");
     expect(getPausedDate(user, "loop")).toBe("2026-09-12");
     expect(getPausedDate(user, "missing")).toBe("");
-    user.chains[1].is_paused = false;
+    user.chains[1].pause = { active: false, indefinite: false };
     expect(getPausedDate(user, "loop")).toBe("");
     expect(getPausedDate(member("A", "invalid"), "loop")).toBe("");
   });

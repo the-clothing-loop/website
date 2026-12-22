@@ -1450,7 +1450,9 @@ function ParticipantsTable(props: {
                 {!props.pausedTable ? <th className="w-[0.1%]"></th> : null}
                 {props.pausedTable ? (
                   <th>
-                    <span>{t("pausedSince")}</span>
+                    <span>
+                      {t("pauseStatus", { defaultValue: "Pause status" })}
+                    </span>
                     <SortButton
                       isSelected={props.sortBy === "paused"}
                       className="ms-1"
@@ -1578,7 +1580,7 @@ function ParticipantsTable(props: {
                     ) : null}
                     <td>
                       {u.name}
-                      {props.showPausedSince && !props.pausedTable ? (
+                      {!props.pausedTable && props.showPausedSince ? (
                         <PausedSince
                           userChain={userChain}
                           pausedUntil={u.paused_until}
