@@ -1,17 +1,17 @@
 import type { UserChain } from "../../../api/types";
+import type { PauseStatus } from "../../../api/typex2";
 import dayjs from "./dayjs";
 
 export function getPauseDetails(
   chain: UserChain | undefined,
   pausedUntil?: string | null,
-): { kind: "since" | "general" | "unknown"; date?: string } | null {
-  const now = dayjs();
-  if (chain?.is_paused) {
-    const since = chain.paused_at ? dayjs(chain.paused_at) : null;
-    return since?.isValid() && !since.isAfter(now)
-      ? { kind: "since", date: chain.paused_at! }
-      : { kind: "unknown" };
-  }
+): PauseStatus | null {
+  if (chain?.pause) return chain.pause.active ? chain.pause : null;
+
+  // Older API responses and viewers without detailed pause permissions retain
+  // the raw fields. Use them for status only, without guessing private dates.
   const until = pausedUntil ? dayjs(pausedUntil) : null;
-  return until?.isValid() && until.isAfter(now) ? { kind: "general" } : null;
+  const general = !!until?.isValid() && until.isAfter(dayjs());
+  if (!chain?.is_paused && !general) return null;
+  return { active: true, indefinite: !!chain?.is_paused };
 }
