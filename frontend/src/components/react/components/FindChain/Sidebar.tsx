@@ -213,6 +213,12 @@ function SideBarChainItem(props: {
         >
           <div>
             <div className="flex flex-col w-full text-sm">
+              {isLarge && props.chain.total_members != null ? (
+                <dl className="mb-2 flex items-center gap-2">
+                  <dt>{t("participants")}</dt>
+                  <dd className="font-semibold">{props.chain.total_members}</dd>
+                </dl>
+              ) : null}
               {props.chain.sizes?.length || props.chain.genders?.length ? (
                 <>
                   <h2 className="mb-1">{t("sizes")}:</h2>

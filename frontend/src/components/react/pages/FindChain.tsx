@@ -197,7 +197,10 @@ export default function FindChain() {
     setZoom(4);
 
     const clusterMaxZoom = 8;
-    const chainsReq = chainGetAll({ filter_out_unpublished: true });
+    const chainsReq = chainGetAll({
+      filter_out_unpublished: true,
+      add_totals: true,
+    });
     _map.on("load", async () => {
       let _chains: Chain[];
       try {
