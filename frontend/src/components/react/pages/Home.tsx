@@ -359,7 +359,7 @@ export default function Home() {
             <div className="md:w-1/2 sm:max-md:pb-8">
               <img
                 className="object-cover object-top w-full max-h-[600px]"
-                src="https://images.clothingloop.org/0x0/2024_ourimpact_cropped_optimized.webp"
+                src="https://images.clothingloop.org/0x0/2026_ourimpact_preview_optimized.webp"
                 alt="slides of a book displaying different pages previewing the downloadable impact report pdf"
               />
               {/* <video
