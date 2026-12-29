@@ -4,7 +4,7 @@ import Navbar from "../components/react/components/Navbar";
 import { getLanguageFlags } from "../languages";
 
 import i18n from "i18next"
-// import "lucide-static/font/Lucide.css"
+import "lucide-static/font/lucide.css";
 import "../tailwind.css";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "@mapbox/mapbox-gl-geocoder/dist/mapbox-gl-geocoder.css";
@@ -47,7 +47,6 @@ const isRtl =
 
 
     <link rel="manifest" href="/manifest.json" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lucide-static@0.376.0/font/lucide.css" />
     <link rel="preconnect" href="https://images.clothingloop.org" />
     <link rel="preconnect" href="https://fonts.bunny.net" />
     <link
@@ -61,13 +60,11 @@ const isRtl =
       async
       src="https://gc.zgo.at/count.js"></script>
 
-    <script
-      is:inline
-      src="https://cdn.jsdelivr.net/gh/lil5/goscope2@1.4.2/sdk/js/index.js"
-    ></script>
     <script>
+      import "goscope2-sdk-js";
+
       const token = import.meta.env.PUBLIC_GOSCOPE2_TOKEN;
-      if (token && window) window.goscope2.New(token, "/api");
+      if (token) window.goscope2?.New(token, "/api");
     </script>
 
     <title>{title} | The Clothing Loop</title>
