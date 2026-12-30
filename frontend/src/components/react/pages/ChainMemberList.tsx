@@ -1215,7 +1215,8 @@ function ApproveTable(props: {
   );
 }
 
-type ParticipantsSortBy = "name" | "email" | "date" | "paused";
+type ParticipantsSortBy =
+  "name" | "email" | "date" | "paused" | "paused-reverse";
 function ParticipantsTable(props: {
   pausedTable: boolean;
   onGoToEditTableItem: (uid: UID) => void;
@@ -1357,6 +1358,10 @@ function ParticipantsTable(props: {
   }
 
   function toggleSortBy(_sortBy: ParticipantsSortBy) {
+    if (_sortBy === "paused" && props.sortBy === "paused") {
+      props.setSortBy("paused-reverse");
+      return;
+    }
     props.setSortBy(
       props.sortBy !== _sortBy
         ? _sortBy
@@ -1454,7 +1459,11 @@ function ParticipantsTable(props: {
                       {t("pauseStatus", { defaultValue: "Pause status" })}
                     </span>
                     <SortButton
-                      isSelected={props.sortBy === "paused"}
+                      isSelected={
+                        props.sortBy === "paused" ||
+                        props.sortBy === "paused-reverse"
+                      }
+                      reversed={props.sortBy === "paused-reverse"}
                       className="ms-1"
                       onClick={() => toggleSortBy("paused")}
                     />
@@ -1830,6 +1839,7 @@ function SortButton(props: {
   className?: string;
   onClick: MouseEventHandler;
   isSelected: boolean;
+  reversed?: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -1841,7 +1851,8 @@ function SortButton(props: {
     <button
       aria-label={t("sort")!}
       className={
-        "btn btn-xs btn-circle icon-chevrons-down " +
+        "btn btn-xs btn-circle " +
+        (props.reversed ? "icon-chevrons-up " : "icon-chevrons-down ") +
         props.className +
         " " +
         classIcon

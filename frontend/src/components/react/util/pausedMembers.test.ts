@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { User } from "../../../api/types";
+import type { PauseStatus } from "../../../api/typex2";
 import { getPausedDate, sortPausedMembers } from "./pausedMembers";
 
 const member = (
@@ -23,7 +24,7 @@ const member = (
   }) as User;
 
 describe("paused members", () => {
-  it("sorts the current loop's pauses newest first, with unknown dates last", () => {
+  it("sorts the current loop's indefinite pauses oldest first, with unknown dates alphabetically last", () => {
     const users = [
       member("Old", "2026-09-01"),
       member("Unknown", null),
@@ -32,8 +33,76 @@ describe("paused members", () => {
     ];
     expect(
       sortPausedMembers(users, "loop", "paused").map((u) => u.name),
-    ).toEqual(["New", "Old", "Unknown", "Invalid"]);
+    ).toEqual(["Old", "New", "Invalid", "Unknown"]);
     expect(users[0].name).toBe("Old");
+  });
+  it("groups pause statuses and sorts dates and names within each group", () => {
+    const withPause = (name: string, pause: PauseStatus) => {
+      const user = member(name, null);
+      user.chains[1].pause = pause;
+      return user;
+    };
+    const users = [
+      withPause("Unknown Z", { active: true, indefinite: false }),
+      withPause("Return later", {
+        active: true,
+        indefinite: false,
+        until: "2027-03-01",
+      }),
+      withPause("Indefinite Z", { active: true, indefinite: true }),
+      withPause("Scheduled newer", {
+        active: true,
+        indefinite: false,
+        since: "2026-12-01",
+        until: "2027-01-01",
+      }),
+      withPause("Indefinite newer", {
+        active: true,
+        indefinite: true,
+        since: "2026-11-01",
+      }),
+      withPause("Unknown A", {
+        active: true,
+        indefinite: false,
+        since: "invalid",
+        until: "invalid",
+      }),
+      withPause("Return sooner", {
+        active: true,
+        indefinite: false,
+        until: "2027-02-01",
+      }),
+      withPause("Indefinite A", { active: true, indefinite: true }),
+      withPause("Scheduled older", {
+        active: true,
+        indefinite: false,
+        since: "2026-08-01",
+        until: "2027-04-01",
+      }),
+      withPause("Indefinite older", {
+        active: true,
+        indefinite: true,
+        since: "2026-09-01",
+      }),
+    ];
+    const expected = [
+      "Indefinite older",
+      "Indefinite newer",
+      "Scheduled older",
+      "Scheduled newer",
+      "Indefinite A",
+      "Indefinite Z",
+      "Return sooner",
+      "Return later",
+      "Unknown A",
+      "Unknown Z",
+    ];
+    expect(
+      sortPausedMembers(users, "loop", "paused").map((u) => u.name),
+    ).toEqual(expected);
+    expect(
+      sortPausedMembers(users, "loop", "paused-reverse").map((u) => u.name),
+    ).toEqual([...expected].reverse());
   });
   it("retains signup-date and alphabetical sorting", () => {
     const users = [
