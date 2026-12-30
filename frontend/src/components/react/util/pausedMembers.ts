@@ -12,10 +12,10 @@ export function getPausedDate(user: User, chainUID: UID): string {
 export function sortPausedMembers(
   users: User[],
   chainUID: UID,
-  sortBy: "name" | "email" | "date" | "paused",
+  sortBy: "name" | "email" | "date" | "paused" | "paused-reverse",
 ): User[] {
-  if (sortBy === "paused") {
-    return users
+  if (sortBy === "paused" || sortBy === "paused-reverse") {
+    const grouped = users
       .map((user) => {
         const chain = user.chains.find((chain) => chain.chain_uid === chainUID);
         const pause = getPauseDetails(chain, user.paused_until);
@@ -38,6 +38,7 @@ export function sortPausedMembers(
           (a.user.name ?? "").localeCompare(b.user.name ?? ""),
       )
       .map(({ user }) => user);
+    return sortBy === "paused-reverse" ? grouped.reverse() : grouped;
   }
 
   return [...users].sort((a, b) => {

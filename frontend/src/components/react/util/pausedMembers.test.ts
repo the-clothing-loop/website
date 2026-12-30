@@ -85,9 +85,7 @@ describe("paused members", () => {
         since: "2026-09-01",
       }),
     ];
-    expect(
-      sortPausedMembers(users, "loop", "paused").map((u) => u.name),
-    ).toEqual([
+    const expected = [
       "Indefinite older",
       "Indefinite newer",
       "Scheduled older",
@@ -98,7 +96,13 @@ describe("paused members", () => {
       "Return later",
       "Unknown A",
       "Unknown Z",
-    ]);
+    ];
+    expect(
+      sortPausedMembers(users, "loop", "paused").map((u) => u.name),
+    ).toEqual(expected);
+    expect(
+      sortPausedMembers(users, "loop", "paused-reverse").map((u) => u.name),
+    ).toEqual([...expected].reverse());
   });
   it("retains signup-date and alphabetical sorting", () => {
     const users = [
