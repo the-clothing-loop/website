@@ -1,6 +1,5 @@
 import { defineConfig } from "astro/config";
 import react from "@astrojs/react";
-import tailwind from "@astrojs/tailwind";
 import getLanguages from "./src/languages";
 
 import reactI18next from "astro-react-i18next";
@@ -29,7 +28,6 @@ export default defineConfig({
       // localesDir: "/locales/",
     }),
     react(),
-    tailwind(),
   ],
   server: { port: 3000 },
   outDir: "build",
